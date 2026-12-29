@@ -1,20 +1,21 @@
 FROM python:3.11-slim
 
-WORKDIR /app
-ENV PYTHONUNBUFFERED=1 \
-    PORT=7860 \
-    PIPER_VOICE_DIR=/app/voices \
-    PIPER_DEFAULT_VOICE=fr_FR-siwis-medium
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl ca-certificates libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
 
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app.py .
+RUN mkdir -p /app/voices \
+    && curl -fL "https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx" -o /app/voices/fr_FR-siwis-medium.onnx \
+    && curl -fL "https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx.json" -o /app/voices/fr_FR-siwis-medium.onnx.json
 
-# Pre-telecharge la voix francaise par defaut pour une reponse instantanee des le 1er appel
-RUN python3 -c "import app; app.ensure_voice_files('fr_FR-siwis-medium')" || true
+COPY server.py .
 
-EXPOSE 7860
-CMD ["sh", "-c", "gunicorn -w 1 --threads 2 --timeout 120 -b 0.0.0.0:${PORT:-7860} app:app"]
+ENV PORT=8000
+EXPOSE 8000
+
+CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "8000"]
